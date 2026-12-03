@@ -192,6 +192,23 @@
    overpowering the orbiting technology nodes. */
 .rm-agency-btn.sm { width: 64px; height: 64px; z-index: 10; }
 .rm-agency-btn.lg { width: 72px; height: 72px; z-index: 20; border-width: 4px; }
+/* agencyLayout="triangle": the large badge sits in the exact centre and the
+   three smaller ones around it at offsets set inline (--rm-ax / --rm-ay).
+   `translate` (not transform) so framer-motion's hover scale still composes. */
+.rm-agencies--triangle { display: block; width: 72px; height: 72px; }
+.rm-agencies--triangle > * + * { margin-left: 0; }
+.rm-agencies--triangle .rm-agency-btn {
+  position: absolute;
+  left: calc(50% + var(--rm-ax, 0px));
+  top: calc(50% + var(--rm-ay, 0px));
+  translate: -50% -50%;
+}
+/* markActiveAgency: the selected agency lights up like a selected orbit node. */
+.rm-agency-btn.is-selected {
+  z-index: 40;
+  border-color: var(--rm-accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rm-accent) 45%, transparent), 0 0 28px color-mix(in srgb, var(--rm-accent) 35%, transparent);
+}
 .is-embargo .rm-agency-btn {
   border-color: color-mix(in srgb, var(--rm-danger) 55%, transparent);
   box-shadow: 0 0 40px color-mix(in srgb, var(--rm-danger) 35%, transparent);
@@ -422,6 +439,62 @@
 .rm-event.is-featured { border-color: var(--rm-event-featured-border, color-mix(in srgb, var(--rm-accent) 45%, transparent)); background: var(--rm-event-featured-bg, color-mix(in srgb, var(--rm-accent) 7%, var(--rm-card-2))); }
 /* highlightMoney: amounts in the text + a "Money" chip beside year/severity. */
 .rm-money { background: var(--rm-money-bg, color-mix(in srgb, var(--rm-warning) 22%, transparent)); color: inherit; font-weight: 700; padding: 0 0.2em; border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* highlightKeyFacts: words and names get a lighter wash than amounts. */
+.rm-money.rm-fact-term { background: var(--rm-fact-term-bg, color-mix(in srgb, var(--rm-warning) 12%, transparent)); font-weight: 600; }
+/* holdWheel / orbitHighlights */
+.rm-timeline--hold { overscroll-behavior: contain; }
+/* Highlights mode: one incident at a time as a newspaper clipping, with a
+   highlighter sweeping across its key facts. Theme hooks: --rm-clip-paper,
+   --rm-clip-ink, --rm-marker. */
+.rm-detail--clip { height: auto; flex: 1 1 0; min-height: 0; animation: rm-clip-in 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes rm-clip-in { from { opacity: 0; transform: translateY(18px) rotate(-1.2deg); } }
+/* A size container: the headline and line scale with the panel height. */
+.rm-clip-view { display: flex; flex-direction: column; gap: 0.75rem; height: 100%; min-height: 0; padding: 0.9rem 1.1rem 0.8rem; overflow: hidden; container-type: size; }
+.rm-clip-meta { display: flex; align-items: center; gap: 0.5rem; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--rm-muted); }
+.rm-clip-meta img { width: 22px; height: 22px; object-fit: contain; }
+.rm-clip-entity { color: var(--rm-fg); }
+.rm-clip-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.rm-clip {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0.95rem 1.2rem 1.5rem;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 27px, color-mix(in srgb, var(--rm-clip-ink, #1c1a17) 3%, transparent) 27px 28px),
+    var(--rm-clip-paper, #fbf8ef);
+  color: var(--rm-clip-ink, #1c1a17);
+  box-shadow: 0 1px 0 color-mix(in srgb, #000 6%, transparent), 0 14px 28px -16px rgb(0 0 0 / 0.35);
+  clip-path: polygon(0 0, 100% 0, 100.00% 98.2%, 95.83% 100%, 91.67% 97.6%, 87.50% 99.4%, 83.33% 98.0%, 79.17% 100%, 75.00% 97.4%, 70.83% 99.2%, 66.67% 98.2%, 62.50% 100%, 58.33% 97.6%, 54.17% 99.4%, 50.00% 98.0%, 45.83% 100%, 41.67% 97.4%, 37.50% 99.2%, 33.33% 98.2%, 29.17% 100%, 25.00% 97.6%, 20.83% 99.4%, 16.67% 98.0%, 12.50% 100%, 8.33% 97.4%, 4.17% 99.2%, 0.00% 98.2%);
+  transform: rotate(-0.6deg);
+}
+.rm-clip-dateline { margin: 0 0 0.6rem; padding-bottom: 0.45rem; border-bottom: 1px solid color-mix(in srgb, var(--rm-clip-ink, #1c1a17) 22%, transparent); font-size: 11.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in srgb, var(--rm-clip-ink, #1c1a17) 72%, transparent); }
+.rm-clip-dateline a { color: inherit; text-decoration: none; }
+.rm-clip-dateline a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rm-clip-head { margin: 0 0 0.7rem; font-family: Georgia, "Times New Roman", "Noto Serif", serif; font-size: clamp(1.2rem, 5.4cqh, 1.8rem); font-weight: 700; line-height: 1.16; letter-spacing: -0.01em; color: var(--rm-clip-ink, #1c1a17); }
+.rm-clip-line { margin: 0; font-size: clamp(13.5px, 3.4cqh, 16px); line-height: 1.55; color: color-mix(in srgb, var(--rm-clip-ink, #1c1a17) 88%, transparent); }
+.rm-clip-mark {
+  color: inherit;
+  padding: 0 0.12em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  background: linear-gradient(100deg, transparent 0.15em, var(--rm-marker, #ffe14d) 0.3em, var(--rm-marker, #ffe14d) calc(100% - 0.25em), transparent) no-repeat 0 62% / 0% 72%;
+  animation: rm-sweep 0.55s cubic-bezier(0.3, 0.7, 0.3, 1) var(--rm-sweep-delay, 0.35s) forwards;
+}
+.rm-clip-mark--term { --rm-marker: color-mix(in srgb, #ffe14d 70%, transparent); }
+@keyframes rm-sweep { to { background-size: 100% 72%; } }
+.rm-clip-foot { display: flex; align-items: center; gap: 0.75rem; }
+.rm-clip-dots { display: inline-flex; gap: 6px; }
+.rm-clip-dots span { width: 18px; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--rm-fg) 18%, transparent); transition: background 0.2s; }
+.rm-clip-dots span.is-on { background: var(--rm-accent); }
+.rm-clip-foot .rm-hl-all { margin-left: auto; }
+.rm-clip-hint { font-size: 12px; color: var(--rm-muted); }
+@media (prefers-reduced-motion: reduce) {
+  .rm-clip-mark { animation: none; background-size: 100% 72%; }
+  .rm-detail--clip { animation: none; }
+}
+.rm-hl-all { appearance: none; align-self: flex-start; border: 0; background: none; padding: 0; min-height: 32px; color: var(--rm-accent); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rm-hl-all:hover { color: var(--rm-fg); }
 .rm-money-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 1px 8px; border-radius: 999px; color: var(--rm-money-fg, var(--rm-warning)); background: var(--rm-money-bg, color-mix(in srgb, var(--rm-warning) 14%, transparent)); border: 1px solid color-mix(in srgb, var(--rm-warning) 30%, transparent); white-space: nowrap; }
 .rm-money-badge svg { width: 12px; height: 12px; flex-shrink: 0; }
 .rm-featured { margin-right: auto; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 1px 8px; border-radius: 999px; color: var(--rm-accent); background: color-mix(in srgb, var(--rm-accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--rm-accent) 30%, transparent); white-space: nowrap; }

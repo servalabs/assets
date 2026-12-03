@@ -24,6 +24,10 @@ export interface RiskEvent {
   rank?: 1 | 2 | 3;
   /** Shown first for its entity (see exposures.ts). */
   pin?: boolean;
+  /** Plain short wording (see simple-wording.ts), shown instead of
+   *  `title` / `desc` only in the opt-in highlights mode. */
+  simpleTitle?: string;
+  simpleDesc?: string;
 }
 
 export interface Scandal {
@@ -96,4 +100,34 @@ export interface RiskMatrixProps {
    *  in incident headlines and explanations, and show a "Money" chip on those
    *  incidents. */
   highlightMoney?: boolean;
+  /** Broader text highlight: money, percentages, big counts, security words
+   *  (military, spy, intelligence agency) and well-known organisation names,
+   *  at most a handful per card; the selected entity's own name is skipped.
+   *  Replaces the text part of `highlightMoney` (its chip still follows
+   *  `highlightMoney` / `hideEventChips`). */
+  highlightKeyFacts?: boolean;
+  /** Hide the per-incident chips (severity, featured audience, money). The
+   *  sort order and the featured card tint are unchanged. */
+  hideEventChips?: boolean;
+  /** Hide the "Compliance & Risk History" heading above the incident list. */
+  hideTimelineTitle?: boolean;
+  /** Central agency cluster: "row" (default, side by side) or "triangle"
+   *  (the larger second agency, the US flag, centred with the other three
+   *  around it). */
+  agencyLayout?: "row" | "triangle";
+  /** Opt-in highlights mode: picks an entity's few key incidents (receives
+   *  its events in data order). Wheeling over the map card switches the panel
+   *  to these, shown with their plain `simpleTitle` / `simpleDesc` wording;
+   *  wheeling over the panel (or clicking a node) returns to the full list.
+   *  Wheel switching needs `scrollChain` and `holdWheel`. Pass a stable function. */
+  orbitHighlights?: (events: RiskEvent[]) => RiskEvent[];
+  /** Opt-in "hold the page" wheel mode for scroll-driven hosts: while this
+   *  returns true, wheeling over the matrix moves through the chain (see
+   *  `orbitHighlights`) and never scrolls the page until the chain's end.
+   *  Return false (e.g. while the host is still animating the matrix in) to
+   *  let the page scroll. Replaces the default end-of-list chaining. */
+  holdWheel?: () => boolean;
+  /** Light up the selected agency in the centre cluster the way a selected
+   *  orbit node is lit. */
+  markActiveAgency?: boolean;
 }

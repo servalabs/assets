@@ -393,6 +393,35 @@ export const EXPOSURES: Exposure[] = [
   },
   {
     entity: "microsoft",
+    headline: "Microsoft Edge sent the websites you visited to Microsoft's Bing",
+    rank: 1,
+    audiences: ["IN"],
+    explanation:
+      "In April 2023 people found that the Edge browser sent the address of almost every website you opened to Bing, Microsoft's search service. A setting that was on by default caused it; Microsoft said it was looking into it.",
+    year: "2023",
+    severity: "HIGH",
+    sources: [
+      { url: "https://www.theregister.com/2023/04/26/microsoft_edge_url/", label: "The Register" },
+      { url: "https://9to5google.com/2023/04/26/microsoft-edge-bing-urls/", label: "9to5Google" },
+    ],
+  },
+  {
+    entity: "microsoft",
+    headline: "The new Outlook app sent email passwords and copies of your mail to Microsoft",
+    rank: 1,
+    audiences: ["IN"],
+    explanation:
+      "In November 2023 the German tech magazine c't found that the new Outlook for Windows sent the password of some non-Microsoft email accounts to Microsoft. Microsoft says it can keep copies of those accounts' email, calendar and contacts in its own data centres.",
+    year: "2023",
+    severity: "HIGH",
+    sources: [
+      { url: "https://www.heise.de/en/news/Microsoft-lays-hands-on-login-data-Beware-of-the-new-Outlook-9608798.html", label: "heise online (c't)" },
+      { url: "https://mailbox.org/en/news/warning-new-outlook-sends-passwords-mails-and-other-data-microsoft/", label: "mailbox.org" },
+      { url: "https://support.microsoft.com/en-us/outlook/getstarted/sync-your-account-in-outlook-to-the-microsoft-cloud", label: "Microsoft Support" },
+    ],
+  },
+  {
+    entity: "microsoft",
     headline: "Chinese-linked hackers used a stolen Microsoft key to read US government email",
     rank: 2,
     explanation:

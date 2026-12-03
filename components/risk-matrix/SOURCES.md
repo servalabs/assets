@@ -194,6 +194,32 @@ Microsoft's Recall feature, announced May 2024, was found by security researcher
 
 _Verification note:_ Re-verified July 4, 2026: Tom's Hardware now fetches directly and confirms Recall captured credit-card and Social Security examples despite the sensitive-information filter; GeekWire now fetches directly and confirms the continuing security concerns, April 2025 warnings, June 2024 pullback to Windows Insider, and later security-redesign context. Hacker News was removed as a weak discussion-only source. The Hacker News and Security Boulevard still corroborate the initial redesign/delay arc.
 
+### 2023 — Edge Sent Visited URLs to Bing  
+_Severity: HIGH · verdict: keep · confidence: high_
+
+In April 2023 a Reddit user, then The Verge (with developer Rafael Rivera), reported that Microsoft Edge (from build 112.0.1722.34, released April 7, 2023) sent the URLs of nearly every site users visited to a Bing API endpoint (bingapis.com). It was traced to the "Show suggestions to follow creators in Microsoft Edge" setting, which was on by default; turning it off stopped the behaviour. Microsoft said it was "aware of reports, are investigating, and will take appropriate action to address any issues."
+
+- [The Register](https://www.theregister.com/2023/04/26/microsoft_edge_url/) — supports: true  
+  > aware of reports, are investigating, and will take appropriate action to address any issues
+- [9to5Google](https://9to5google.com/2023/04/26/microsoft-edge-bing-urls/) — supports: true  
+  > (paraphrase) Edge sent visited URLs for nearly all sites to bingapis.com via the default-on creator-follow feature; Reddit find confirmed by The Verge with Rafael Rivera
+
+_Verification note:_ Verified November 27, 2026 by direct fetch of The Register (April 26, 2023: default-on creator-follow setting, build 112.0.1722.34, Microsoft statement) and 9to5Google (April 26, 2023: nearly all sites sent to bingapis.com, Reddit discovery, Verge/Rafael Rivera confirmation, setting path). The Verge original (theverge.com/2023/4/25/23697532) blocked automated fetch, so it is not cited directly. No source found confirming a later Microsoft fix, so the claim stops at "said it was looking into it".
+
+### 2023 — New Outlook Sent Mail Passwords to Microsoft  
+_Severity: HIGH · verdict: keep · confidence: high_
+
+On November 10, 2023, heise / c't reported that, when an IMAP account was added to the new Outlook for Windows, its traffic to Microsoft's servers contained the IMAP and SMTP server, login name and password (password in plain text inside the TLS tunnel); with Google accounts OAuth2 was used, so Microsoft received only a revocable token. Microsoft's own support page says syncing a non-Microsoft account to the Microsoft Cloud means "a copy of your email, calendar, and contacts will be synchronized between your email provider and Microsoft data centers". Germany's Federal Data Protection Commissioner Ulrich Kelber called it "alarming" (per mailbox.org).
+
+- [heise online (c't)](https://www.heise.de/en/news/Microsoft-lays-hands-on-login-data-Beware-of-the-new-Outlook-9608798.html) — supports: true  
+  > Microsoft lays hands on login data: Beware of the new Outlook
+- [mailbox.org](https://mailbox.org/en/news/warning-new-outlook-sends-passwords-mails-and-other-data-microsoft/) — supports: true  
+  > (paraphrase) New Outlook can transfer IMAP/SMTP access data and copy inbox emails to Microsoft servers for other providers' accounts; cites heise
+- [Microsoft Support](https://support.microsoft.com/en-us/outlook/getstarted/sync-your-account-in-outlook-to-the-microsoft-cloud) — supports: true  
+  > a copy of your email, calendar, and contacts will be synchronized between your email provider and Microsoft data centers
+
+_Verification note:_ Verified November 27, 2026 by direct fetch of all three. heise is the primary finding (c't traffic capture). Wording says "some non-Microsoft email accounts" because Google accounts used OAuth tokens, not passwords. Microsoft's page today lists cloud sync for Gmail and Yahoo in new Outlook for Windows (and IMAP on iOS/Android/Mac), hence "can keep copies".
+
 ### 2023 — Storm-0558 Email Breach  
 _Severity: CRITICAL · verdict: keep · confidence: high_
 

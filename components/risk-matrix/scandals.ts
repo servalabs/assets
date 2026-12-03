@@ -1,5 +1,6 @@
 import type { Scandal, RiskEvent } from "./types";
 import { ENTITIES, EXPOSURES } from "./exposures";
+import { SIMPLE_WORDING } from "./simple-wording";
 
 // scandals.ts — DERIVED from the SSOT (exposures.ts). DO NOT edit data here:
 // edit exposures.ts, the single source of truth. This adapter groups EXPOSURES
@@ -27,6 +28,8 @@ function buildScandals(): Record<string, Scandal> {
     if (ex.audiences?.length) event.audiences = ex.audiences;
     if (ex.rank) event.rank = ex.rank;
     if (ex.pin) event.pin = true;
+    const simple = SIMPLE_WORDING[ex.headline];
+    if (simple) Object.assign(event, simple);
     scandal.events.push(event);
   }
   return out;

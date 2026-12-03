@@ -1,11 +1,12 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { AlertTriangle, Globe, Activity, ExternalLink, XCircle, ChevronLeft, ChevronRight, ChevronsDown, Banknote } from "lucide-react";
 import { SCANDALS, TECH_ORDER, AGENCY_ORDER } from "./scandals";
 import { logos, editorial } from "./assets";
 import FingerprintMirror from "./FingerprintMirror";
-import { MoneyText } from "./MoneyText";
-import { hasMoney } from "./money";
+import { KeyFactsText, MoneyText } from "./MoneyText";
+import HighlightClip from "./HighlightClip";
+import { hasMoney, splitCardKeyFacts } from "./money";
 import type { RiskMatrixProps } from "./types";
 import "./risk-matrix.css";
 
@@ -20,6 +21,10 @@ const CHAIN_COOLDOWN_MS = 750;
 const CHAIN_GESTURE_GAP_MS = 180;
 /** Wheel chaining only in the side-by-side layout with a fine pointer. */
 const CHAIN_WIDE_QUERY = "(min-width: 1024px) and (pointer: fine)";
+/** Highlights mode: wheel distance for one step (one notch / one swipe). */
+const HL_STEP_THRESHOLD = 30;
+/** Highlights mode: pause after a step so a swipe's inertia can't skip ahead. */
+const HL_COOLDOWN_MS = 550;
 
 /**
  * Keeps the timeline skimmable without changing the underlying, cited record.
@@ -34,6 +39,16 @@ function sidebarPreview(description: string) {
   const lastSpace = description.lastIndexOf(" ", SIDEBAR_PREVIEW_LIMIT);
   return `${description.slice(0, lastSpace > 0 ? lastSpace : SIDEBAR_PREVIEW_LIMIT)}…`;
 }
+
+/** `agencyLayout="triangle"`: px offsets from the cluster centre for the three
+ *  smaller agencies (above, lower-left, lower-right). 56px from the centre:
+ *  each overlaps the 72px centre badge slightly, and the cluster (radius
+ *  ~88px) stays well inside the orbit ring (inner edge ~146px). */
+const TRIANGLE_SLOTS: [number, number][] = [
+  [0, -56],
+  [-49, 28],
+  [49, 28],
+];
 
 /** Distribute orbit nodes across the top ~2/3, leaving a gap at the bottom so
  *  they never collide with the central cluster or the YOU node. Radius + arc
@@ -64,6 +79,13 @@ export default function RiskMatrix({
   sortEvents,
   techOrder,
   highlightMoney = false,
+  highlightKeyFacts = false,
+  hideEventChips = false,
+  hideTimelineTitle = false,
+  agencyLayout = "row",
+  orbitHighlights,
+  holdWheel,
+  markActiveAgency = false,
 }: RiskMatrixProps) {
   const chain = useMemo(() => (scrollChain ?? []).filter((key) => SCANDALS[key]), [scrollChain]);
   const [selectedCompany, setSelectedCompany] = useState<string | null>(() => chain[0] ?? null);
@@ -75,8 +97,15 @@ export default function RiskMatrix({
   // mounts only after the previous one finishes exiting, so the wheel
   // listener must re-attach when the element itself changes.
   const [timelineEl, setTimelineEl] = useState<HTMLDivElement | null>(null);
+  // "full" = every incident; "highlights" = the host's short pick (opt-in
+  // `orbitHighlights`, entered by scrolling over the map card).
+  const [mode, setMode] = useState<"full" | "highlights">("full");
+  const highlightsOn = !!orbitHighlights && mode === "highlights";
+  /** Which of the current entity's highlights is shown (one at a time). */
+  const [hlIndex, setHlIndex] = useState(0);
 
   const selectedData = selectedCompany ? SCANDALS[selectedCompany] : null;
+  const triangle = agencyLayout === "triangle";
   const chainIndex = selectedCompany ? chain.indexOf(selectedCompany) : -1;
   const chainOn = chain.length > 1;
   const prevKey = chainOn && chainIndex > 0 ? chain[chainIndex - 1] : null;
@@ -95,9 +124,15 @@ export default function RiskMatrix({
     const hit = (e: (typeof selectedData.events)[number]) => e.audiences?.includes(featuredAudience) ?? false;
     return [...selectedData.events.filter(hit), ...selectedData.events.filter((e) => !hit(e))];
   }, [selectedData, featuredAudience, sortEvents]);
+  const hlEvents = useMemo(
+    () => (selectedData && orbitHighlights ? orbitHighlights([...selectedData.events]) : []),
+    [selectedData, orbitHighlights],
+  );
+  const hlEvent = highlightsOn ? hlEvents[Math.min(hlIndex, hlEvents.length - 1)] : undefined;
 
   const goTo = useCallback((key: string | null) => {
     if (!key) return;
+    setHlIndex(0);
     setShowFingerprint(false);
     setSelectedCompany(key);
     setExpandedEvents(new Set());
@@ -113,7 +148,7 @@ export default function RiskMatrix({
   const wheelState = useRef({ acc: 0, lockUntil: 0, lastWheel: 0, armed: false });
   useEffect(() => {
     const el = timelineEl;
-    if (!chainOn || !el || typeof window === "undefined") return;
+    if (!chainOn || !el || holdWheel || typeof window === "undefined") return;
     const wide = window.matchMedia?.(CHAIN_WIDE_QUERY);
     wheelState.current.acc = 0;
     wheelState.current.armed = false;
@@ -146,14 +181,14 @@ export default function RiskMatrix({
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [chainOn, nextKey, goTo, timelineEl]);
+  }, [chainOn, nextKey, goTo, timelineEl, holdWheel]);
 
   // While one entity's list exits and the next mounts, the wheel lands on the
   // bare panel; hold the page still for that cooldown so the hand-off
   // doesn't jolt the page.
   const [panelEl, setPanelEl] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (!chainOn || !panelEl) return;
+    if (!chainOn || !panelEl || holdWheel) return;
     const guard = (e: WheelEvent) => {
       if (performance.now() >= wheelState.current.lockUntil) return;
       e.preventDefault();
@@ -163,13 +198,134 @@ export default function RiskMatrix({
     };
     panelEl.addEventListener("wheel", guard, { passive: false });
     return () => panelEl.removeEventListener("wheel", guard);
-  }, [chainOn, panelEl]);
+  }, [chainOn, panelEl, holdWheel]);
+
+  // Hold mode (opt-in `holdWheel`, e.g. a scroll-driven page where the matrix
+  // is one stop): while holdWheel() is true, wheeling over the matrix never
+  // scrolls the page until the chain's last entity. Over the panel it scrolls
+  // that entity's full history, then moves to the next entity; over the map
+  // card (with `orbitHighlights`) it shows the entity's highlights one at a
+  // time, one per wheel gesture (notch / swipe), then the next entity's.
+  // Upward wheels pass to the page.
+  const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
+  const [matrixEl, setMatrixEl] = useState<HTMLDivElement | null>(null);
+  const holdRef = useRef(holdWheel);
+  const modeRef = useRef(mode);
+  const hlRef = useRef({ index: hlIndex, count: hlEvents.length });
+  useEffect(() => {
+    holdRef.current = holdWheel;
+    modeRef.current = mode;
+    hlRef.current = { index: hlIndex, count: hlEvents.length };
+  });
+  useEffect(() => {
+    if (!chainOn || !holdWheel || !rootEl || typeof window === "undefined") return;
+    const wide = window.matchMedia?.(CHAIN_WIDE_QUERY);
+    const onWheel = (e: WheelEvent) => {
+      const state = wheelState.current;
+      const now = performance.now();
+      const newGesture = now - state.lastWheel > CHAIN_GESTURE_GAP_MS;
+      state.lastWheel = now;
+      if ((wide && !wide.matches) || !holdRef.current?.()) return;
+      if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+      const target = e.target as Node;
+      const inPanel = !!panelEl?.contains(target);
+      const inMatrix = !!matrixEl?.contains(target);
+      const tl = timelineEl && panelEl?.contains(timelineEl) ? timelineEl : null;
+      const inTimeline = !!tl?.contains(target);
+      const stop = () => {
+        e.preventDefault();
+        (e as WheelEvent & { lenisStopPropagation?: boolean }).lenisStopPropagation = true;
+      };
+      if (e.deltaY < 0) {
+        state.acc = 0;
+        // Panel header: scroll the list up first (the list itself scrolls natively).
+        if (inPanel && !inTimeline && tl && tl.scrollTop > 0) {
+          stop();
+          tl.scrollTop += e.deltaY;
+        }
+        return;
+      }
+      if (now < state.lockUntil) return stop();
+      const advance = () => {
+        if (newGesture) {
+          state.acc = 0;
+          state.armed = true;
+        }
+        stop();
+        if (!state.armed) return;
+        state.acc += e.deltaY;
+        if (state.acc >= CHAIN_WHEEL_THRESHOLD) {
+          state.acc = 0;
+          state.armed = false;
+          state.lockUntil = now + CHAIN_COOLDOWN_MS;
+          goTo(nextKey);
+        }
+      };
+      if (inMatrix && orbitHighlights) {
+        if (modeRef.current !== "highlights") {
+          stop();
+          state.acc = 0;
+          state.armed = false;
+          state.lockUntil = now + HL_COOLDOWN_MS;
+          setShowFingerprint(false);
+          setSelectedCompany((key) => key ?? chain[0]);
+          setHlIndex(0);
+          setMode("highlights");
+          return;
+        }
+        const { index, count } = hlRef.current;
+        const lastPoint = index >= count - 1;
+        if (lastPoint && !nextKey) return; // chain's end: the page scrolls on
+        if (newGesture) {
+          state.acc = 0;
+          state.armed = true;
+        }
+        stop();
+        if (!state.armed) return;
+        state.acc += e.deltaY;
+        if (state.acc < HL_STEP_THRESHOLD) return;
+        state.acc = 0;
+        state.armed = false;
+        state.lockUntil = now + HL_COOLDOWN_MS;
+        if (lastPoint) goTo(nextKey);
+        else setHlIndex(index + 1);
+        return;
+      }
+      if (!inPanel) return;
+      if (modeRef.current !== "full") {
+        stop();
+        state.armed = false;
+        state.lockUntil = now + CHAIN_COOLDOWN_MS;
+        setMode("full");
+        return;
+      }
+      const atBottom = !tl || tl.scrollTop + tl.clientHeight >= tl.scrollHeight - 2;
+      if (!atBottom) {
+        state.armed = false;
+        if (!inTimeline && tl) {
+          stop();
+          tl.scrollTop += e.deltaY;
+        }
+        return; // inside the list it scrolls natively (data-lenis-prevent)
+      }
+      if (!nextKey) return;
+      // The flick that reaches the end holds the page but doesn't move on;
+      // the next gesture does.
+      if (newGesture) state.armed = true;
+      if (!state.armed) return stop();
+      advance();
+    };
+    rootEl.addEventListener("wheel", onWheel, { passive: false });
+    return () => rootEl.removeEventListener("wheel", onWheel);
+  }, [chainOn, holdWheel, rootEl, panelEl, matrixEl, timelineEl, nextKey, goTo, orbitHighlights, chain]);
 
   const handleYouClick = () => {
     setSelectedCompany(null);
     setShowFingerprint(true);
   };
   const handleCompanyClick = (key: string) => {
+    setMode("full");
+    setHlIndex(0);
     setShowFingerprint(false);
     setSelectedCompany(key);
     setExpandedEvents(new Set());
@@ -188,7 +344,14 @@ export default function RiskMatrix({
     youPanel !== undefined ? youPanel : <FingerprintMirror {...(fingerprint || {})} onClose={() => setShowFingerprint(false)} />;
 
   return (
-    <div className={`rm-root${className ? " " + className : ""}`} style={style}>
+    <div
+      ref={setRootEl}
+      className={`rm-root${className ? " " + className : ""}`}
+      style={style}
+      data-rm-mode={orbitHighlights ? mode : undefined}
+      data-rm-entity={selectedCompany ?? undefined}
+      data-rm-point={highlightsOn ? hlIndex : undefined}
+    >
       {(title || eyebrow || subtitle) && (
         <div className="rm-header">
           {eyebrow && <span className="rm-eyebrow">{eyebrow}</span>}
@@ -199,7 +362,7 @@ export default function RiskMatrix({
 
       <div className="rm-grid">
         {/* LEFT: THE MATRIX */}
-        <div className={`rm-matrix${isEmbargo ? " is-embargo" : ""}`}>
+        <div className={`rm-matrix${isEmbargo ? " is-embargo" : ""}`} ref={setMatrixEl}>
           <div className="rm-matrix-bar">
             <span className="rm-bar-label">
               <span className="rm-live-dot" />
@@ -224,11 +387,14 @@ export default function RiskMatrix({
             <div className="rm-grid-bg" />
 
             {/* central intel-agency cluster */}
-            <div className="rm-agencies">
+            <div className={`rm-agencies${triangle ? " rm-agencies--triangle" : ""}`}>
               {AGENCY_ORDER.map((key, i) => {
                 const agency = SCANDALS[key];
                 if (!agency) return null;
                 const big = i === 1;
+                // Triangle: the big one centred, the others above / lower-left / lower-right.
+                const slot = triangle && !big ? TRIANGLE_SLOTS[i < 1 ? 0 : i - 1] : undefined;
+                const active = markActiveAgency && selectedCompany === key;
                 return (
                   <motion.button
                     key={key}
@@ -236,7 +402,10 @@ export default function RiskMatrix({
                     onClick={() => handleCompanyClick(key)}
                     whileHover={{ scale: 1.12, zIndex: 50 }}
                     whileTap={{ scale: 0.95 }}
-                    className={`rm-agency-btn ${big ? "lg" : "sm"}`}
+                    animate={markActiveAgency ? { scale: active ? 1.18 : 1 } : undefined}
+                    aria-pressed={markActiveAgency ? active : undefined}
+                    className={`rm-agency-btn ${big ? "lg" : "sm"}${active ? " is-selected" : ""}`}
+                    style={slot ? ({ "--rm-ax": `${slot[0]}px`, "--rm-ay": `${slot[1]}px` } as CSSProperties) : undefined}
                   >
                     <img src={logos[agency.logo]} alt={agency.name} loading="lazy" decoding="async" />
                   </motion.button>
@@ -322,6 +491,23 @@ export default function RiskMatrix({
 
         {/* RIGHT: INTELLIGENCE PANEL */}
         <div className={`rm-panel${chainOn ? " rm-panel--chain" : ""}`} ref={setPanelEl}>
+          {/* Highlights: one clipping at a time, swapped by key with a CSS
+              entrance (outside AnimatePresence: quick steps must never leave
+              a stale clipping waiting on an exit animation). */}
+          {!showFingerprint && selectedData && hlEvent ? (
+            <div key={`clip-${selectedCompany}-${hlIndex}`} className="rm-detail rm-detail--clip">
+              <HighlightClip
+                event={hlEvent}
+                entityName={selectedData.name}
+                entityLogo={logos[selectedData.logo]}
+                index={Math.min(hlIndex, hlEvents.length - 1)}
+                count={hlEvents.length}
+                exclude={selectedCompany ? [selectedCompany, selectedData.name] : []}
+                totalEvents={selectedData.events.length}
+                onShowAll={() => setMode("full")}
+              />
+            </div>
+          ) : (
           <AnimatePresence mode="wait">
             {showFingerprint ? (
               <motion.div
@@ -336,7 +522,7 @@ export default function RiskMatrix({
               </motion.div>
             ) : selectedData ? (
               <motion.div
-                key={selectedCompany}
+                key={`${selectedCompany}-all`}
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
@@ -367,33 +553,45 @@ export default function RiskMatrix({
                     Lenis instance is present (e.g. the WinCommander desktop app). */}
                 <div
                   ref={setTimelineEl}
-                  className={`rm-timeline${chainOn ? " rm-timeline--chain" : ""}`}
+                  className={`rm-timeline${chainOn ? " rm-timeline--chain" : ""}${holdWheel ? " rm-timeline--hold" : ""}`}
                   data-lenis-prevent
                 >
-                  <h4 className="rm-timeline-title">Compliance &amp; Risk History</h4>
+                  {!hideTimelineTitle && <h4 className="rm-timeline-title">Compliance &amp; Risk History</h4>}
                   {orderedEvents.map((event, i) => {
                     const eventKey = `${selectedCompany ?? "entity"}-${i}`;
                     const featured = featuredAudience ? event.audiences?.includes(featuredAudience) : false;
                     const expanded = expandedEvents.has(eventKey);
-                    const preview = sidebarPreview(event.desc);
-                    const canExpand = preview !== event.desc;
-                    const money = highlightMoney && hasMoney(event.title, event.desc);
+                    const titleText = event.title;
+                    const descText = event.desc;
+                    const preview = sidebarPreview(descText);
+                    const canExpand = preview !== descText;
+                    const money = highlightMoney && !hideEventChips && hasMoney(titleText, descText);
+                    const shownDesc = expanded ? descText : preview;
+                    const facts = highlightKeyFacts
+                      ? splitCardKeyFacts(titleText, shownDesc, {
+                          exclude: selectedCompany ? [selectedCompany, selectedData.name] : [],
+                        })
+                      : null;
 
                     return (
                     <div key={eventKey} className={`rm-event${featured ? " is-featured" : ""}`}>
                       <div className="rm-event-top">
                         <span className="rm-event-year">{event.year}</span>
-                        {featured && <span className="rm-featured">{featuredAudienceLabel}</span>}
+                        {featured && !hideEventChips && <span className="rm-featured">{featuredAudienceLabel}</span>}
                         {money && (
                           <span className="rm-money-badge">
                             <Banknote aria-hidden="true" /> Money
                           </span>
                         )}
-                        <span className={`rm-sev rm-sev--${event.severity.toLowerCase()}`}>{event.severity}</span>
+                        {!hideEventChips && (
+                          <span className={`rm-sev rm-sev--${event.severity.toLowerCase()}`}>{event.severity}</span>
+                        )}
                       </div>
-                      <h5 className="rm-event-title">{highlightMoney ? <MoneyText text={event.title} /> : event.title}</h5>
+                      <h5 className="rm-event-title">
+                        {facts ? <KeyFactsText segments={facts.title} /> : highlightMoney ? <MoneyText text={titleText} /> : titleText}
+                      </h5>
                       <p className="rm-event-desc">
-                        {highlightMoney ? <MoneyText text={expanded ? event.desc : preview} /> : expanded ? event.desc : preview}
+                        {facts ? <KeyFactsText segments={facts.desc} /> : highlightMoney ? <MoneyText text={shownDesc} /> : shownDesc}
                       </p>
                       {canExpand && (
                         <button
@@ -448,6 +646,7 @@ export default function RiskMatrix({
               </motion.div>
             )}
           </AnimatePresence>
+          )}
 
           {/* Outside the keyed detail block so it doesn't remount on every
               move: keyboard focus stays on Previous/Next between companies. */}
